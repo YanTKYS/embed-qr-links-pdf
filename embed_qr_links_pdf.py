@@ -3,21 +3,22 @@ PDF内のQRコードを検出し、デコードしたURLへのハイパーリン
 閉域Windows環境向けEXEとして配布可能。
 """
 
-import fitz  # PyMuPDF
+import os
+import sys
+import io
 
-# PyInstaller EXE 環境では、バンドルされた DLL (libiconv.dll 等) を
+# PyInstaller EXE 環境では、バンドルされた DLL (libzbar-64.dll, libiconv.dll 等) を
 # pyzbar がロードできるよう、実行ディレクトリを DLL 検索パスに追加する。
+# ※ pyzbar を import する前に設定する必要がある。
 if getattr(sys, 'frozen', False):
-    _bundle_dir = sys._MEIPASS if hasattr(sys, '_MEIPASS') else os.path.dirname(sys.executable)
+    _bundle_dir = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
     if hasattr(os, 'add_dll_directory'):          # Python 3.8+
         os.add_dll_directory(_bundle_dir)
     os.environ['PATH'] = _bundle_dir + os.pathsep + os.environ.get('PATH', '')
 
+import fitz  # PyMuPDF
 from pyzbar.pyzbar import decode
 from PIL import Image, ImageFilter, ImageEnhance
-import io
-import os
-import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
 import threading

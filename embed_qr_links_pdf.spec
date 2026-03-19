@@ -13,45 +13,52 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 
 block_cipher = None
 
-# pyzbar が必要とする zbar DLL を収集
-pyzbar_binaries = collect_dynamic_libs('pyzbar')
+# pyzbar が必要とする DLL を収集し、すべてルートディレクトリ ('.') に配置する。
+# collect_dynamic_libs は 'pyzbar/' サブディレクトリに配置する場合があり、
+# pyzbar の ctypes ローダーが見つけられないため、強制的にルートへ移す。
+_raw_bins = collect_dynamic_libs('pyzbar')
+pyzbar_binaries = [(src, '.') for src, _dest in _raw_bins]
 
 # libiconv.dll は pyzbar/zbar の依存だが collect_dynamic_libs では拾えない場合がある。
 # pyzbar パッケージディレクトリ、conda 環境、システム PATH 等から探索して追加する。
-def _find_libiconv():
-    """libiconv.dll を探索し、見つかれば (src, dest) のリストを返す。"""
+def _find_extra_dlls():
+    """libzbar / libiconv の DLL を探索し、見つかれば (src, '.') のリストを返す。"""
     import importlib
     candidates = []
+    dll_patterns = ['libiconv*.dll', 'libzbar*.dll']
 
     # 1) pyzbar パッケージディレクトリ内を探す
     try:
         pyzbar_pkg = importlib.import_module('pyzbar')
         pkg_dir = os.path.dirname(pyzbar_pkg.__file__)
-        candidates += glob.glob(os.path.join(pkg_dir, '**', 'libiconv*.dll'), recursive=True)
+        for pat in dll_patterns:
+            candidates += glob.glob(os.path.join(pkg_dir, '**', pat), recursive=True)
     except ImportError:
         pass
 
     # 2) PATH 上を探す
     for d in os.environ.get('PATH', '').split(os.pathsep):
-        candidates += glob.glob(os.path.join(d, 'libiconv*.dll'))
+        for pat in dll_patterns:
+            candidates += glob.glob(os.path.join(d, pat))
 
     # 3) conda 環境の Library/bin を探す
     conda_prefix = os.environ.get('CONDA_PREFIX', '')
     if conda_prefix:
-        candidates += glob.glob(os.path.join(conda_prefix, 'Library', 'bin', 'libiconv*.dll'))
+        for pat in dll_patterns:
+            candidates += glob.glob(os.path.join(conda_prefix, 'Library', 'bin', pat))
 
+    # 既に収集済みのファイル名を除外して追加
+    already = {os.path.basename(src).lower() for src, _ in pyzbar_binaries}
     seen = set()
     result = []
     for path in candidates:
         name = os.path.basename(path).lower()
-        if name not in seen:
+        if name not in seen and name not in already:
             seen.add(name)
             result.append((path, '.'))
     return result
 
-_iconv_bins = _find_libiconv()
-if _iconv_bins:
-    pyzbar_binaries += _iconv_bins
+pyzbar_binaries += _find_extra_dlls()
 
 a = Analysis(
     ['embed_qr_links_pdf.py'],
