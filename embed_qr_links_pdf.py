@@ -4,6 +4,15 @@ PDF内のQRコードを検出し、デコードしたURLへのハイパーリン
 """
 
 import fitz  # PyMuPDF
+
+# PyInstaller EXE 環境では、バンドルされた DLL (libiconv.dll 等) を
+# pyzbar がロードできるよう、実行ディレクトリを DLL 検索パスに追加する。
+if getattr(sys, 'frozen', False):
+    _bundle_dir = sys._MEIPASS if hasattr(sys, '_MEIPASS') else os.path.dirname(sys.executable)
+    if hasattr(os, 'add_dll_directory'):          # Python 3.8+
+        os.add_dll_directory(_bundle_dir)
+    os.environ['PATH'] = _bundle_dir + os.pathsep + os.environ.get('PATH', '')
+
 from pyzbar.pyzbar import decode
 from PIL import Image, ImageFilter, ImageEnhance
 import io
